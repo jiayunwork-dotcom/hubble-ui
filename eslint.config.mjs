@@ -3,7 +3,14 @@ import prettierPlugin from 'eslint-plugin-prettier';
 
 export default [
   {
-    ignores: ['src/proto/**', 'server/public/**', 'backend/**', 'build/**', 'node_modules/**'],
+    ignores: [
+      'src/proto/**',
+      'server/public/**',
+      'server/public-dev/**',
+      'backend/**',
+      'build/**',
+      'node_modules/**',
+    ],
   },
   {
     files: ['**/*.{ts,tsx,js,jsx,mjs}'],

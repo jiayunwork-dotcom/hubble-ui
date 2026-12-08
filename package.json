@@ -7,7 +7,7 @@
   "scripts": {
     "test": "jest",
     "postinstall": "patch-package && bash ./scripts/post-install.sh",
-    "watch:server": "servor ./server/public index.html 8080",
+    "watch:server": "servor ./server/public-dev index.html 8080",
     "watch:client": "NODE_ENV=development webpack --progress",
     "watch": "run-p watch:*",
     "build": "run-s check:types build:webpack",

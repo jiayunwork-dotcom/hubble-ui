@@ -47,6 +47,10 @@ jspm_packages
 # production
 /server/public/bundle.*
 
+# development build output, served by `npm run watch:server` on port 8080;
+# it is isolated from the published `server/public` directory
+/server/public-dev/
+
 # misc
 .DS_Store
 .env

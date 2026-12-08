@@ -34,5 +34,5 @@
     "skipLibCheck": true
   },
   "exclude": ["node_modules", "src/testing/e2e"],
-  "include": ["src/**/*", "src/**/*.json", "backend/proto/**/*.ts"]
+  "include": ["src/**/*", "src/**/*.json", "backend/proto/**/*.ts", "scripts/build-hygiene.mjs"]
 }

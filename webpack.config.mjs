@@ -1,3 +1,4 @@
+import fs from 'node:fs';
 import path from 'node:path';
 import * as url from 'node:url';
 import webpack from 'webpack';
@@ -7,11 +8,68 @@ import Dotenv from 'dotenv-webpack';
 import HtmlWebpackPlugin from 'html-webpack-plugin';
 import MiniCssExtractPlugin from 'mini-css-extract-plugin';
 
+import {
+  createCleanOptions,
+  getDevelopmentOutputDir,
+  getProductionOutputDir,
+  listStaticSiteAssets,
+} from './scripts/build-hygiene.mjs';
+
 const __dirname = url.fileURLToPath(new URL('.', import.meta.url));
 
 const nodeEnv = process.env.NODE_ENV || 'development';
 const isProduction = nodeEnv.startsWith('prod');
 const isDevelopment = nodeEnv.startsWith('dev');
+
+// Production builds publish `server/public` (copied to `/app` by the
+// Dockerfile). Development builds use a separate sibling directory so that
+// development artifacts (unhashed bundles with absolute-path inline maps) can
+// never be published, no matter which build ran last in the working tree.
+const outputDir = isProduction
+  ? getProductionOutputDir(__dirname)
+  : getDevelopmentOutputDir(__dirname);
+
+/**
+ * Development-only plugin that mirrors the repository-provided static site
+ * assets (`server/public/icons` and the favicons) into the isolated development
+ * output directory.
+ *
+ * In production these files already live in `output.path` and the clean
+ * keep-rule preserves them. The development output directory is separate and
+ * starts empty, so without this mirror `npm run watch:server` would 404 the
+ * runtime URLs the application references (`icons/logos/...`,
+ * `icons/misc/...`, `favicon-*.png`).
+ */
+class MirrorStaticSiteAssetsPlugin {
+  /**
+   * @param {string} staticAssetsDir absolute path of the production publish
+   * directory that contains the tracked static assets
+   */
+  constructor(staticAssetsDir) {
+    this.staticAssetsDir = staticAssetsDir;
+  }
+
+  /**
+   * @param {import('webpack').Compiler} compiler
+   * @returns {void}
+   */
+  apply(compiler) {
+    compiler.hooks.thisCompilation.tap('MirrorStaticSiteAssetsPlugin', compilation => {
+      compilation.hooks.processAssets.tap(
+        {
+          name: 'MirrorStaticSiteAssetsPlugin',
+          stage: webpack.Compilation.PROCESS_ASSETS_STAGE_ADDITIONS,
+        },
+        () => {
+          for (const relativePath of listStaticSiteAssets(this.staticAssetsDir)) {
+            const content = fs.readFileSync(path.join(this.staticAssetsDir, relativePath));
+            compilation.emitAsset(relativePath, new webpack.sources.RawSource(content));
+          }
+        },
+      );
+    });
+  }
+}
 
 const sassfunctions = {
   /**
@@ -98,7 +156,13 @@ export default {
   watch: isDevelopment,
   devtool: isProduction ? 'source-map' : 'inline-source-map',
   output: {
-    path: path.resolve(__dirname, './server/public'),
+    path: outputDir,
+    // Remove artifacts from previous compilations before emitting. In
+    // production this keeps the repository-provided static files
+    // (`server/public/icons`, favicons) while deleting stale hashed bundles
+    // and any development leftovers that may predate the build (e.g. files
+    // carried into a Docker build context).
+    clean: createCleanOptions(isProduction),
     filename: isProduction ? 'bundle.[name].[contenthash].js' : 'bundle.[name].js',
     devtoolModuleFilenameTemplate: isProduction ? undefined : '[absolute-resource-path]',
     assetModuleFilename: 'static/media/[name].[hash:8][ext][query]',
@@ -175,10 +239,13 @@ export default {
       path: `.env${isProduction ? '.production' : '.development'}`,
     }),
     new HtmlWebpackPlugin({
-      filename: path.resolve(__dirname, `./server/public/index.html`),
+      filename: path.resolve(outputDir, `index.html`),
       template: path.resolve(__dirname, `./src/index.html`),
       chunksSortMode: 'auto',
       minify: true,
     }),
+    // The isolated development output directory needs the tracked static
+    // site assets; production keeps them in `server/public` itself.
+    ...(isProduction ? [] : [new MirrorStaticSiteAssetsPlugin(getProductionOutputDir(__dirname))]),
   ],
 };

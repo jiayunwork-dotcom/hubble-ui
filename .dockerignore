@@ -1,2 +1,10 @@
 **/build
 node_modules
+# Build outputs are regenerated inside the image by `npm run build`; keeping
+# them out of the context prevents stale development artifacts from being
+# copied into the build stage.
+server/public/bundle.*
+server/public/index.html
+server/public/static
+# Isolated development build output (see webpack.config.mjs).
+server/public-dev
