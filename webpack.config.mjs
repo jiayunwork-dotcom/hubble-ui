@@ -4,7 +4,6 @@ import * as url from 'node:url';
 import webpack from 'webpack';
 
 import { sassNodeModulesLoadPaths, sassSvgInlinerFactory } from '@blueprintjs/node-build-scripts';
-import Dotenv from 'dotenv-webpack';
 import HtmlWebpackPlugin from 'html-webpack-plugin';
 import MiniCssExtractPlugin from 'mini-css-extract-plugin';
 
@@ -14,6 +13,7 @@ import {
   getProductionOutputDir,
   listStaticSiteAssets,
 } from './scripts/build-hygiene.mjs';
+import { DevApiBootstrapPlugin } from './scripts/dev-api-bootstrap.mjs';
 
 const __dirname = url.fileURLToPath(new URL('.', import.meta.url));
 
@@ -235,9 +235,12 @@ export default {
       filename: 'bundle.[name].[contenthash].css',
       chunkFilename: '[id].chunk.bundle.[name].[contenthash].css',
     }),
-    new Dotenv({
-      path: `.env${isProduction ? '.production' : '.development'}`,
-    }),
+    // NOTE: `.env.production` is deliberately NOT fed to a DefinePlugin-style
+    // loader. Production API resolution is runtime-only (see
+    // `src/environment/api-url.ts` and the `<base>` rule), so fictional
+    // API_HOST values in `.env.production` can never be substituted into the
+    // published bundles or source maps. Development API settings are embedded
+    // per-page into `index.html` by the plugin below instead of the bundle.
     new HtmlWebpackPlugin({
       filename: path.resolve(outputDir, `index.html`),
       template: path.resolve(__dirname, `./src/index.html`),
@@ -246,6 +249,13 @@ export default {
     }),
     // The isolated development output directory needs the tracked static
     // site assets; production keeps them in `server/public` itself.
-    ...(isProduction ? [] : [new MirrorStaticSiteAssetsPlugin(getProductionOutputDir(__dirname))]),
+    ...(isProduction
+      ? []
+      : [
+          new MirrorStaticSiteAssetsPlugin(getProductionOutputDir(__dirname)),
+          new DevApiBootstrapPlugin({
+            envFile: process.env.HUBBLE_DEV_ENV_FILE || path.join(__dirname, '.env.development'),
+          }),
+        ]),
   ],
 };

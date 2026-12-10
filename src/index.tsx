@@ -2,6 +2,7 @@ import React from 'react';
 import { createRoot } from 'react-dom/client';
 
 import { Environment } from '~/environment';
+import { buildApiUrl } from '~/environment/api-url';
 import { Store } from '~/store';
 import { DataLayer } from '~/data-layer';
 import { Router, RouterProvider } from '~/router';
@@ -17,35 +18,16 @@ declare global {
   }
 }
 
-const buildAPIUrl = (env: Environment): string => {
-  if (!env.isDev) {
-    const fallbackAPIUrl = `${document.location.origin}/api/`;
-    try {
-      const base = document.querySelector('base')?.href;
-      if (base != null) return new URL('api/', base).href;
-    } catch (e) {
-      console.error('Failed to determine API path', e);
-    }
-    return fallbackAPIUrl;
-  }
-
-  // NOTE: Do not edit those `process.env.VAR_NAME` variable accesses
-  // because they only work if you have such a direct call for them.
-  const schemaRaw = process.env.API_SCHEMA || document.location.protocol || 'http';
-  const schema = schemaRaw.endsWith(':') ? schemaRaw : `${schemaRaw}:`;
-  const hostname = process.env.API_HOST || document.location.hostname;
-  const port = process.env.API_PORT || document.location.port;
-  const path = process.env.API_PATH || 'api';
-  const slashedPath = path?.startsWith('/') ? path : `/${path}`;
-
-  return `${schema}//${hostname}${port ? `:${port}` : ''}${slashedPath}`;
-};
-
 const run = async () => {
   const env = Environment.new();
   const store = new Store();
 
-  const apiUrl = buildAPIUrl(env);
+  // Production derives the API base from the page `<base>` (same-origin with
+  // a trailing-slash path keeps `api/` under that directory; otherwise the
+  // site root `/api/` is used). Development reads the per-document bootstrap
+  // that the build embedded into this homepage, so the entry bundle stays
+  // independent of `.env.development` and reusable across recompilations.
+  const apiUrl = buildApiUrl(env);
   const dataLayer = DataLayer.new({
     store,
     customProtocolBaseURL: apiUrl,
